@@ -1,0 +1,1204 @@
+{
+  "info": {
+    "_postman_id": "958ad124-3d93-4611-8ce1-4761f76525f5",
+    "name": "Amazon Ads Data Manager (ADM) v1 API",
+    "description": "Public-beta ADM v1 APIs using the `/adsApi/v1/` namespace for datasets, ingestion, destinations, and upload observability.\n\n## Documentation\n- [API and Events Reference](https://advertising.amazon.com/API/docs/en-us/guides/ads-data-manager/api-and-events-reference)\n- [Migration Guide (v0 to v1)](https://advertising.amazon.com/API/docs/en-us/guides/ads-data-manager/model-first-api-migration)\n- [Datasets Guide](https://advertising.amazon.com/API/docs/en-us/guides/ads-data-manager/datasets)\n- [Destinations Guide](https://advertising.amazon.com/API/docs/en-us/guides/ads-data-manager/destinations-and-data-sharing)\n\n## Workflow Order\nThis collection is organized by typical workflow sequence:\n1. **OAuth** - Get access token\n2. **Terms** - Accept ADM terms (one-time)\n3. **Datasets** - Create and manage datasets\n4. **Ingestion** - Upload data to datasets\n5. **Destinations** - Share/activate datasets to DSP, AMC, etc.\n6. **Observability** - Monitor upload status and metrics\n\n## Setup\nSet these in your Postman environment:\n- `api_url` - Regional endpoint (NA: `https://advertising-api.amazon.com`, EU: `https://advertising-api-eu.amazon.com`, FE: `https://advertising-api-fe.amazon.com`)\n- `client_id` - Your Amazon Ads API client ID\n- `client_secret` - Your client secret (for OAuth)\n- `refresh_token` - Your refresh token (for OAuth)\n- `redirect_uri` - Your OAuth redirect URI\n- `manager_account_id` - Your Manager Account ID\n- `access_token` - OAuth access token (populated by token requests)\n- `data_set_id` - Dataset ID for requests\n- `ingress_id` - Ingestion ID for status checks\n- `destination_id` - Destination ID for queries/deletes\n- `marketplace_id` - Amazon marketplace ID for destinations (e.g., `ATVPDKIKX0DER` for US). See [marketplace IDs](https://advertising.amazon.com/API/docs/en-us/guides/amazon-marketing-cloud/get-started/make-your-first-call)\n\n## Account Context\nThis collection uses `Amazon-Ads-Manager-AccountId` for all requests (Manager Account context). To use a Sponsored Global Account (SGA) instead, replace the header with `Amazon-Ads-AccountId` and set your SGA ID.\n\n## Response Handling\n- Most POST operations return HTTP `207` with `success` and `error` collections\n- GET/list operations return HTTP `200` with a resource collection\n- Always check both `success` and `error` arrays in 207 responses\n\n## Rate Limits\n- `fileIngestions`: 1 req/sec per `client_id` per regional endpoint",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "43180944"
+  },
+  "item": [
+    {
+      "name": "1. OAuth",
+      "item": [
+        {
+          "name": "1a. Get Authorization Code (Browser)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "https://www.amazon.com/ap/oa?client_id={{client_id}}&scope=advertising::campaign_management&response_type=code&redirect_uri={{redirect_uri}}",
+              "protocol": "https",
+              "host": [
+                "www",
+                "amazon",
+                "com"
+              ],
+              "path": [
+                "ap",
+                "oa"
+              ],
+              "query": [
+                {
+                  "key": "client_id",
+                  "value": "{{client_id}}"
+                },
+                {
+                  "key": "scope",
+                  "value": "advertising::campaign_management"
+                },
+                {
+                  "key": "response_type",
+                  "value": "code"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "{{redirect_uri}}"
+                }
+              ]
+            },
+            "description": "**Step 1: Get Authorization Code**\n\nThis is a browser-based flow. Open this URL in a browser (not Postman):\n\n1. Copy the URL and open in browser\n    \n2. Log in with your Amazon Ads account\n    \n3. Grant permissions when prompted\n    \n4. You'll be redirected to your `redirect_uri` with a `code` parameter\n    \n5. Copy the `code` value and use it in the \"Exchange Auth Code for Tokens\" request\n    \n\n**Example redirect:**  \n`https://your-redirect-uri.com/?code=YOUR_AUTH_CODE_HERE&scope=advertising::campaign_management`\n\n**Note:** The authorization code expires in 5 minutes."
+          },
+          "response": []
+        },
+        {
+          "name": "1b. Exchange Auth Code for Tokens",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.environment.set('access_token', jsonData.access_token);",
+                  "    pm.environment.set('refresh_token', jsonData.refresh_token);",
+                  "    console.log('Tokens updated in environment');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "authorization_code"
+                },
+                {
+                  "key": "code",
+                  "value": "{{auth_code}}"
+                },
+                {
+                  "key": "redirect_uri",
+                  "value": "{{redirect_uri}}"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{client_id}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{client_secret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "https://api.amazon.com/auth/o2/token",
+              "protocol": "https",
+              "host": [
+                "api",
+                "amazon",
+                "com"
+              ],
+              "path": [
+                "auth",
+                "o2",
+                "token"
+              ]
+            },
+            "description": "**Step 2: Exchange Authorization Code for Tokens**\n\nAfter getting the authorization code from the browser flow, exchange it for access and refresh tokens.\n\nSet `auth_code` to the code from your redirect URL.\n\nAuto-sets `access_token` and `refresh_token` in your environment on success.\n\n**Note:** Only use this once per authorization code. After that, use \"Refresh Access Token\"."
+          },
+          "response": []
+        },
+        {
+          "name": "1c. Refresh Access Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.environment.set('access_token', jsonData.access_token);",
+                  "    console.log('Access token updated in environment');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "{{refresh_token}}"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{client_id}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{client_secret}}"
+                }
+              ]
+            },
+            "url": {
+              "raw": "https://api.amazon.com/auth/o2/token",
+              "protocol": "https",
+              "host": [
+                "api",
+                "amazon",
+                "com"
+              ],
+              "path": [
+                "auth",
+                "o2",
+                "token"
+              ]
+            },
+            "description": "**Step 3: Refresh Access Token**\n\nAccess tokens expire after 1 hour. Use this to get a new access token using your refresh token.\n\nAuto-sets `access_token` in your environment on success.\n\n**Note:** Run this before ADM API calls if your access token has expired."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Terms",
+      "item": [
+        {
+          "name": "List Terms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              }
+            ],
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/terms",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "terms"
+              ]
+            },
+            "description": "Get the current ADM agreement. Returns one agreement record with an `agreementToken`.\n\nYou must accept terms before creating datasets.\n\nReturns HTTP 200 with resource collection."
+          },
+          "response": []
+        },
+        {
+          "name": "Accept Terms",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"terms\": [\n    {\n      \"termsType\": \"ADS_DATA_MANAGER\",\n      \"status\": \"ACCEPTED\",\n      \"details\": {\n        \"adsDataManager\": {\n          \"agreementToken\": \"AGREEMENT_TOKEN_FROM_LIST\"\n        }\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/terms",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "terms"
+              ]
+            },
+            "description": "Accept the ADM terms agreement. Use the `agreementToken` from the List Terms response.\n\nOne-time operation per account.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Datasets",
+      "item": [
+        {
+          "name": "Create Audience Dataset",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"audienceDataSets\": [\n    {\n      \"name\": \"my_audience_dataset\",\n      \"metadata\": {\n        \"description\": \"Audience dataset created via API\",\n        \"countryCode\": \"US\"\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/audienceDataSets",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "audienceDataSets"
+              ]
+            },
+            "description": "Create an audience dataset with the predefined audience schema. Omit `metadata.schema` - audience datasets use the standard identity fields.\n\n**Predefined schema includes:**\n- Hashed PII: `EMAIL`, `PHONE`, `FIRST_NAME`, `LAST_NAME`, `ADDRESS`, `CITY`, `STATE`, `POSTAL` (SHA-256)\n- Device IDs: `MAID` (plaintext)\n- External IDs: `RAMP_ID`, `EXPERIAN_ID`, `TRANSUNION_ID`, `REAL_ID`, `MATCH_ID` (plaintext)\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Event Dataset",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventDataSets\": [\n    {\n      \"name\": \"my_conversion_events\",\n      \"metadata\": {\n        \"description\": \"Website conversion tracking events\",\n        \"countryCode\": \"US\"\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/eventDataSets",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "eventDataSets"
+              ]
+            },
+            "description": "Create an event dataset. The predefined event schema is automatically applied.\n\n**Predefined schema includes:**\n- Identity columns: `EMAIL`, `PHONE`, `FIRST_NAME`, `LAST_NAME`, `ADDRESS`, `CITY`, `STATE`, `POSTAL` (SHA-256 hashed)\n- Device IDs: `MAID` (plaintext)\n- External IDs: `RAMP_ID`, `REAL_ID`, `MERKLE_ID`, `KANTAR_ID`, `MATCH_ID` (plaintext)\n- Event columns: `eventTime`, `conversionType`, `eventSource`, `countryCode`, `value`, `currencyCode`, `unitsSold`, `eventId`\n\n**Custom columns (optional):** Add up to 50 custom columns via `metadata.schema.columns`.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Event Dataset (with custom columns)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventDataSets\": [\n    {\n      \"name\": \"my_conversion_events_extended\",\n      \"metadata\": {\n        \"description\": \"Website conversion tracking with custom attributes\",\n        \"countryCode\": \"US\",\n        \"schema\": {\n          \"columns\": [\n            {\n              \"name\": \"product_category\",\n              \"dataType\": \"STRING\"\n            },\n            {\n              \"name\": \"campaign_id\",\n              \"dataType\": \"STRING\"\n            },\n            {\n              \"name\": \"order_value\",\n              \"dataType\": \"INTEGER\"\n            }\n          ]\n        }\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/eventDataSets",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "eventDataSets"
+              ]
+            },
+            "description": "Create an event dataset with custom columns that extend the predefined schema.\n\n**Custom column dataTypes:** `STRING`, `INTEGER`, `TIMESTAMP`\n\n**Limit:** Up to 50 custom columns.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "List All Datasets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              }
+            ],
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/dataManagerDataSets",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "dataManagerDataSets"
+              ]
+            },
+            "description": "List all datasets (audience and event) for the account.\n\nReturns HTTP 200 with resource collection."
+          },
+          "response": []
+        },
+        {
+          "name": "List Audience Datasets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              }
+            ],
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/audienceDataSets",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "audienceDataSets"
+              ]
+            },
+            "description": "List all audience datasets for the account.\n\nReturns HTTP 200 with resource collection."
+          },
+          "response": []
+        },
+        {
+          "name": "Retrieve Datasets",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataSetIds\": [\n    \"{{data_set_id}}\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/retrieve/dataManagerDataSets",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "retrieve",
+                "dataManagerDataSets"
+              ]
+            },
+            "description": "Retrieve specific datasets by ID. Use this to get the full schema.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Retrieve Audience Datasets",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataSetIds\": [\n    \"{{data_set_id}}\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/retrieve/audienceDataSets",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "retrieve",
+                "audienceDataSets"
+              ]
+            },
+            "description": "Retrieve specific audience datasets by ID. Use this to get the full schema.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Update Dataset",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataManagerDataSets\": [\n    {\n      \"dataSetId\": \"{{data_set_id}}\",\n      \"metadata\": {\n        \"description\": \"Updated description\",\n        \"countryCode\": \"US\"\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/update/dataManagerDataSets",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "update",
+                "dataManagerDataSets"
+              ]
+            },
+            "description": "Update dataset metadata. Can update `description`, `countryCode`, or append custom schema columns.\n\nOmit fields you're not changing. Schema entries extend (not replace) the existing schema.\n\n**Not writable:** name, TTL, identity-retention settings.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Dataset",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataSetIds\": [\n    \"{{data_set_id}}\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/delete/dataManagerDataSets",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "delete",
+                "dataManagerDataSets"
+              ]
+            },
+            "description": "⚠️ PERMANENT: Delete a dataset. This is irreversible. All records, upload history, and destinations are removed.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Ingestion",
+      "item": [
+        {
+          "name": "Submit Audience Records",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"audienceIngestions\": [\n    {\n      \"metadata\": {\n        \"dataSetId\": \"{{data_set_id}}\"\n      },\n      \"audienceMembers\": [\n        {\n          \"externalUserId\": \"user-001\",\n          \"action\": \"CREATE\",\n          \"userIdentity\": {\n            \"hashedPiis\": [\n              {\n                \"em\": \"SHA256_HASHED_NORMALIZED_EMAIL\"\n              }\n            ]\n          },\n          \"countryCode\": \"US\"\n        }\n      ]\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/audienceIngestions",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "audienceIngestions"
+              ]
+            },
+            "description": "Submit audience records directly via API. Max 10,000 records per request.\n\n**action:** `CREATE` to add, `DELETE` to remove from audience.\n\nThe response includes `validCount` and `invalidCount` - outer success can still have invalid inner records.\n\nReturns HTTP 207 with success/error envelope containing `ingestionId`."
+          },
+          "response": []
+        },
+        {
+          "name": "Submit S3 File Ingestion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileIngestions\": [\n    {\n      \"metadata\": {\n        \"dataSetId\": \"{{data_set_id}}\",\n        \"countryCode\": \"US\",\n        \"updateStrategy\": \"ADDITIVE\"\n      },\n      \"s3Details\": {\n        \"dataSource\": {\n          \"s3Bucket\": \"your-ingestion-bucket\",\n          \"s3BucketRegion\": \"us-east-1\",\n          \"s3Identifier\": {\n            \"fileKey\": \"path/to/your/file.csv\"\n          }\n        },\n        \"fileFormat\": {\n          \"compressionFormat\": \"NONE\",\n          \"delimitedDataFormat\": {\n            \"fieldDelimiter\": \",\"\n          }\n        }\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/fileIngestions",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "fileIngestions"
+              ]
+            },
+            "description": "Submit an S3 file for ingestion. The bucket must be tagged with `account-id` = Manager Account ID.\n\n**Rate limit:** 1 request/second per `client_id` per regional endpoint.\n\n**s3Identifier options:** `fileKey`, `prefix`, or `manifestKey`\n\n**s3BucketRegion:** Use lowercase AWS region format (e.g., `us-east-1`, `eu-west-1`, `ap-northeast-1`). See [API spec](https://advertising.amazon.com/API/docs/en-us/api-spec-v1-fileingestions-BETA#tag/FileIngestions/operation/CreateFileIngestion) for supported regions.\n\nReturns HTTP 207 with success/error envelope containing `ingestionId`."
+          },
+          "response": []
+        },
+        {
+          "name": "Submit S3 File (prefix)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileIngestions\": [\n    {\n      \"metadata\": {\n        \"dataSetId\": \"{{data_set_id}}\",\n        \"countryCode\": \"US\",\n        \"updateStrategy\": \"ADDITIVE\"\n      },\n      \"s3Details\": {\n        \"dataSource\": {\n          \"s3Bucket\": \"your-ingestion-bucket\",\n          \"s3BucketRegion\": \"us-east-1\",\n          \"s3Identifier\": {\n            \"prefix\": \"uploads/US/dataset-123/\"\n          }\n        },\n        \"fileFormat\": {\n          \"compressionFormat\": \"NONE\",\n          \"delimitedDataFormat\": {\n            \"fieldDelimiter\": \",\"\n          }\n        }\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/fileIngestions",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "fileIngestions"
+              ]
+            },
+            "description": "Submit all files under an S3 prefix for ingestion. All files matching the prefix will be processed."
+          },
+          "response": []
+        },
+        {
+          "name": "Submit S3 File (GZIP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileIngestions\": [\n    {\n      \"metadata\": {\n        \"dataSetId\": \"{{data_set_id}}\",\n        \"countryCode\": \"US\",\n        \"updateStrategy\": \"ADDITIVE\"\n      },\n      \"s3Details\": {\n        \"dataSource\": {\n          \"s3Bucket\": \"your-ingestion-bucket\",\n          \"s3BucketRegion\": \"us-east-1\",\n          \"s3Identifier\": {\n            \"fileKey\": \"path/to/your/file.csv.gz\"\n          }\n        },\n        \"fileFormat\": {\n          \"compressionFormat\": \"GZIP\",\n          \"delimitedDataFormat\": {\n            \"fieldDelimiter\": \",\"\n          }\n        }\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/fileIngestions",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "fileIngestions"
+              ]
+            },
+            "description": "Submit a GZIP-compressed CSV file for ingestion."
+          },
+          "response": []
+        },
+        {
+          "name": "Submit S3 File (manifest)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileIngestions\": [\n    {\n      \"metadata\": {\n        \"dataSetId\": \"{{data_set_id}}\",\n        \"countryCode\": \"US\",\n        \"updateStrategy\": \"ADDITIVE\"\n      },\n      \"s3Details\": {\n        \"dataSource\": {\n          \"s3Bucket\": \"your-ingestion-bucket\",\n          \"s3BucketRegion\": \"us-east-1\",\n          \"s3Identifier\": {\n            \"manifestKey\": \"manifests/my-upload.manifest\"\n          }\n        },\n        \"fileFormat\": {\n          \"compressionFormat\": \"NONE\",\n          \"delimitedDataFormat\": {\n            \"fieldDelimiter\": \",\"\n          }\n        }\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/fileIngestions",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "fileIngestions"
+              ]
+            },
+            "description": "Submit multiple S3 files for ingestion using a manifest file.\n\n**Manifest format:** Plain text file with one S3 object key per line (relative to the bucket):\n```\npath/to/file1.csv\npath/to/file2.csv\npath/to/file3.csv\n```\n\nAll files listed in the manifest will be processed as a single ingestion.\n\n**compressionFormat:** Set to `GZIP` if the data files are gzip-compressed, or `NONE` for uncompressed. This applies to the data files listed in the manifest, not the manifest file itself.\n\n**Rate limit:** 1 request/second per `client_id`. The limit counts requests, not individual files in the manifest."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Destinations",
+      "item": [
+        {
+          "name": "Create Audience Destination",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destinations\": [\n    {\n      \"dataSetId\": \"{{data_set_id}}\",\n      \"destinationAccount\": {\n        \"advertiserAccountId\": \"DSP_ADVERTISER_ACCOUNT_ID\"\n      },\n      \"marketplaceId\": \"{{marketplace_id}}\",\n      \"application\": \"AUDIENCE\",\n      \"metadata\": {\n        \"audience\": {\n          \"audienceName\": \"My Targetable Audience\",\n          \"description\": \"Audience created from ADM dataset\",\n          \"externalAudienceId\": \"ext-audience-001\"\n        }\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/destinations",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "destinations"
+              ]
+            },
+            "description": "Create an audience destination to activate data as a targetable segment in DSP.\n\n**Required:** `audienceName`\n**Optional:** `description`, `externalAudienceId`\n**Response-only:** `audienceId` (generated)\n\n**Min audience size:** 2,000 matched members before active for campaigns.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Create AMC Destination",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destinations\": [\n    {\n      \"dataSetId\": \"{{data_set_id}}\",\n      \"destinationAccount\": {\n        \"advertiserAccountId\": \"DSP_ADVERTISER_ACCOUNT_ID\"\n      },\n      \"marketplaceId\": \"{{marketplace_id}}\",\n      \"application\": \"AMC\",\n      \"metadata\": {\n        \"amc\": {\n          \"amcInstanceId\": \"AMC_INSTANCE_ID\"\n        }\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/destinations",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "destinations"
+              ]
+            },
+            "description": "Create an AMC destination to share data with Amazon Marketing Cloud for custom analytics queries.\n\nDataset records become queryable tables within your AMC instance for joins with Amazon Ads signals.\n\n**Required:** `amcInstanceId`\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Create Events Manager Destination",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destinations\": [\n    {\n      \"dataSetId\": \"{{data_set_id}}\",\n      \"destinationAccount\": {\n        \"advertiserAccountId\": \"DSP_ADVERTISER_ACCOUNT_ID\"\n      },\n      \"marketplaceId\": \"{{marketplace_id}}\",\n      \"application\": \"EVENTS_MANAGER\",\n      \"metadata\": {\n        \"eventsManager\": {}\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/destinations",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "destinations"
+              ]
+            },
+            "description": "Create an Events Manager destination for Off-Amazon Attribution / DVA+ conversion measurement.\n\nUse for event datasets ingested via Events API (CAPI) or Amazon Ad Tag. Enables conversion attribution and reporting in DSP.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Create MMP Destination",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destinations\": [\n    {\n      \"dataSetId\": \"{{data_set_id}}\",\n      \"destinationAccount\": {\n        \"advertiserAccountId\": \"DSP_ADVERTISER_ACCOUNT_ID\"\n      },\n      \"marketplaceId\": \"{{marketplace_id}}\",\n      \"application\": \"MMP\",\n      \"metadata\": {\n        \"mmp\": {}\n      }\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/create/destinations",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "create",
+                "destinations"
+              ]
+            },
+            "description": "Create an MMP destination for Off-Amazon Attribution / DVA+ conversion measurement.\n\nUse for event datasets ingested via Mobile Measurement Partners (Adjust, AppsFlyer, etc.). Enables mobile app conversion attribution and reporting in DSP.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Query Destinations",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataSetIdFilter\": {\n    \"include\": [\n      \"{{data_set_id}}\"\n    ]\n  },\n  \"maxResults\": 100\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/query/destinations",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "query",
+                "destinations"
+              ]
+            },
+            "description": "Query destinations for a dataset.\n\n**maxResults:** 1-100 (default 100)\n**Pagination:** Use `nextToken` from response for next page.\n\n**Destination status:** PENDING → ACTIVE → REVOKED\n\nReturns HTTP 200 with resource collection."
+          },
+          "response": []
+        },
+        {
+          "name": "Delete Destination",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"destinationIds\": [\n    \"{{destination_id}}\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/delete/destinations",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "delete",
+                "destinations"
+              ]
+            },
+            "description": "Delete a destination. Stops data activation but does not delete the underlying dataset.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Observability",
+      "item": [
+        {
+          "name": "Retrieve Upload Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataSetIngressIds\": [\n    {\n      \"dataSetId\": \"{{data_set_id}}\",\n      \"ingressId\": \"{{ingress_id}}\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/retrieve/dataManagerDataSetIngresses",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "retrieve",
+                "dataManagerDataSetIngresses"
+              ]
+            },
+            "description": "Retrieve upload status. Use `ingestionId` from submission response as `ingressId`.\n\n**Status values:**\n- `PENDING` - Submitted, awaiting processing\n- `RECEIVED` - Processing started\n- `CERTIFIED` - Successfully processed\n- `REJECTED` - Validation failed\n- `CANCELLED` - Upload cancelled\n- `FAILED` - Processing error\n\n**Note:** `CERTIFIED` confirms processing, not destination delivery or audience targetability.\n\nReturns HTTP 207 with success/error envelope."
+          },
+          "response": []
+        },
+        {
+          "name": "Query Dataset Metrics",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Amazon-Ads-ClientId",
+                "value": "{{client_id}}"
+              },
+              {
+                "key": "Amazon-Ads-Manager-AccountId",
+                "value": "{{manager_account_id}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dataSetIdFilter\": {\n    \"include\": [\n      \"{{data_set_id}}\"\n    ]\n  },\n  \"maxResults\": 1\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/adsApi/v1/query/dataManagerDataSetMetrics",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "adsApi",
+                "v1",
+                "query",
+                "dataManagerDataSetMetrics"
+              ]
+            },
+            "description": "Query metrics for a dataset including total records, resolved records, and match rate.\n\nRequires exactly one dataset ID. Returns one result, no pagination.\n\n**Match rate:** Resolved Records / Total Records\n\nReturns HTTP 200 with metrics collection."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
